@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BARAKH VYAREN</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f4f4f4;color:#222}
+header{background:#171717;color:white;padding:18px;text-align:center}
+header h1{letter-spacing:3px;margin:5px}
+nav{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:12px}
+button{padding:10px 15px;border:0;border-radius:5px;background:#d99b43;cursor:pointer;font-weight:bold}
+button:hover{opacity:.85}
+input,textarea,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccc;border-radius:5px}
+main{max-width:1100px;margin:auto;padding:18px}
+.panel{background:white;padding:18px;border-radius:10px;margin:15px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:15px}
+.product{background:white;padding:12px;border-radius:9px;box-shadow:0 2px 7px #ddd}
+.product img{width:100%;height:190px;object-fit:cover;border-radius:6px}
+.price{color:green;font-weight:bold}
+.hidden{display:none!important}
+.small{font-size:13px;color:#666}
+footer{text-align:center;background:#171717;color:white;padding:20px}
+h2{margin-top:10px}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>BARAKH VYAREN</h1>
+<p>Your Fashion Store</p>
+<nav>
+<button onclick="show('shop')">Home</button>
+<button onclick="show('cart')">Cart (<span id="cartCount">0</span>)</button>
+<button onclick="show('account')">My Account</button>
+<button onclick="show('adminLogin')">Admin</button>
+<button onclick="logout()">Logout</button>
+</nav>
+</header>
+
+<main>
+
+<!-- SHOP -->
+<section id="shop">
+<h2>Our Products</h2>
+<input id="search" placeholder="Search products..." oninput="renderProducts()">
+<div class="grid" id="products"></div>
+</section>
+
+<!-- CUSTOMER ACCOUNT -->
+<section id="account" class="hidden panel">
+<h2>Customer Account</h2>
+
+<div id="customerLogin">
+<h3>Login</h3>
+<input id="loginEmail" type="email" placeholder="Email">
+<input id="loginPassword" type="password" placeholder="Password">
+<button onclick="customerLogin()">Login</button>
+
+<hr>
+<h3>Create Account</h3>
+<input id="regName" placeholder="Full Name">
+<input id="regEmail" type="email" placeholder="Email">
+<input id="regPassword" type="password" placeholder="Password">
+<button onclick="register()">Create Account</button>
+</div>
+
+<div id="customerInfo" class="hidden">
+<h3 id="welcome"></h3>
+<p>Your account is logged in.</p>
+<button onclick="show('myOrders')">My Orders</button>
+</div>
+</section>
+
+<!-- CART -->
+<section id="cart" class="hidden panel">
+<h2>Shopping Cart</h2>
+<div id="cartItems"></div>
+<h3 id="cartTotal">Total: ₹0</h3>
+<button onclick="show('checkout')">Proceed to Checkout</button>
+</section>
+
+<!-- CHECKOUT -->
+<section id="checkout" class="hidden panel">
+<h2>Checkout</h2>
+<input id="buyerName" placeholder="Your Name">
+<input id="buyerPhone" placeholder="Phone Number">
+<textarea id="buyerAddress" placeholder="Full Delivery Address"></textarea>
+<select id="payment">
+<option value="Cash on Delivery">Cash on Delivery</option>
+</select>
+<button onclick="placeOrder()">Place Order</button>
+</section>
+
+<!-- CUSTOMER ORDERS -->
+<section id="myOrders" class="hidden panel">
+<h2>My Orders</h2>
+<div id="customerOrders"></div>
+</section>
+
+<!-- ADMIN LOGIN -->
+<section id="adminLogin" class="hidden panel">
+<h2>Admin Login</h2>
+<input id="adminUsername" placeholder="Username">
+<input id="adminPassword" type="password" placeholder="Password">
+<button onclick="adminLogin()">Login</button>
+</section>
+
+<!-- ADMIN DASHBOARD -->
+<section id="dashboard" class="hidden">
+<div class="panel">
+<h2>Admin Dashboard</h2>
+<p>Total Products: <b id="totalProducts">0</b></p>
+<p>Total Orders: <b id="totalOrders">0</b></p>
+</div>
+
+<div class="panel">
+<h2>Add New Product</h2>
+<input id="pName" placeholder="Product Name">
+<input id="pPrice" type="number" placeholder="Price in Rupees">
+<input id="pImage" placeholder="Direct Image URL">
+<textarea id="pDescription" placeholder="Product Description"></textarea>
+<button onclick="addProduct()">Add Product</button>
+</div>
+
+<div class="panel">
+<h2>Manage Products</h2>
+<div id="manageProducts"></div>
+</div>
+
+<div class="panel">
+<h2>Customer Orders</h2>
+<div id="adminOrders"></div>
+</div>
+</section>
+
+</main>
+
+<footer>
+<p>BARAKH VYAREN</p>
+<p>Thank you for shopping with us!</p>
+</footer>
+
+<script>
+
+// DEMO ADMIN LOGIN
+const ADMIN_USER = "admin";
+const ADMIN_PASS = "12345";
+
+// DATABASE (browser storage)
+function getData(key, fallback=[]) {
+ try {
+  return JSON.parse(localStorage.getItem(key)) || fallback;
+ } catch(e) {
+  return fallback;
+ }
+}
+
+let products = getData("bv_products",[
+ {id:1,name:"Winter Jacket",price:799,
+ image:"https://images.unsplash.com/photo-1551028719-00167b16eac5?w=600",
+ description:"Warm winter jacket"},
+ {id:2,name:"Fashion Hoodie",price:599,
+ image:"https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=600",
+ description:"Comfortable hoodie"}
+]);
+
+let users=getData("bv_users");
+let orders=getData("bv_orders");
+let cart=getData("bv_cart");
+let currentUser=localStorage.getItem("bv_currentUser") || "";
+let isAdmin=false;
+
+function save(){
+ localStorage.setItem("bv_products",JSON.stringify(products));
+ localStorage.setItem("bv_users",JSON.stringify(users));
+ localStorage.setItem("bv_orders",JSON.stringify(orders));
+ localStorage.setItem("bv_cart",JSON.stringify(cart));
+}
+
+function element(tag,text){
+ let el=document.createElement(tag);
+ if(text!==undefined) el.textContent=text;
+ return el;
+}
+
+function show(id){
+ document.querySelectorAll("main>section").forEach(s=>s.classList.add("hidden"));
+ if(id==="dashboard" && !isAdmin){
+  alert("Admin login required");
+  return;
+ }
+ if(id==="myOrders" && !currentUser){
+  alert("Please login first");
+  show("account");
+  return;
+ }
+ document.getElementById(id).classList.remove("hidden");
+ if(id==="cart") renderCart();
+ if(id==="dashboard") renderAdmin();
+ if(id==="myOrders") renderCustomerOrders();
+}
+
+function renderProducts(){
+ let box=document.getElementById("products");
+ box.innerHTML="";
+ let q=document.getElementById("search").value.toLowerCase();
+
+ products.filter(p=>p.name.toLowerCase().includes(q))
+ .forEach(p=>{
+  let card=element("div");
+  card.className="product";
+
+  let img=element("img");
+  img.src=p.image;
+  img.alt=p.name;
+  img.onerror=()=>img.src="https://placehold.co/400x300?text=No+Image";
+
+  let name=element("h3",p.name);
+  let price=element("p","₹"+p.price);
+  price.className="price";
+  let desc=element("p",p.description||"");
+  let btn=element("button","Add to Cart");
+  btn.onclick=()=>addToCart(p.id);
+
+  card.append(img,name,price,desc,btn);
+  box.append(card);
+ });
+}
+
+function addToCart(id){
+ let item=cart.find(x=>x.id===id);
+ if(item)item.qty++;
+ else cart.push({id:id,qty:1});
+ save();
+ updateCount();
+ alert("Added to cart!");
+}
+
+function updateCount(){
+ document.getElementById("cartCount").textContent=
+ cart.reduce((sum,x)=>sum+x.qty,0);
+}
+
+function renderCart(){
+ let box=document.getElementById("cartItems");
+ box.innerHTML="";
+ let total=0;
+
+ cart.forEach(item=>{
+  let p=products.find(x=>x.id===item.id);
+  if(!p)return;
+  total+=p.price*item.qty;
+
+  let row=element("div");
+  let text=element("p",p.name+" x "+item.qty+" = ₹"+p.price*item.qty);
+  let remove=element("button","Remove");
+  remove.onclick=()=>{
+   cart=cart.filter(x=>x.id!==item.id);
+   save();renderCart();updateCount();
+  };
+  row.append(text,remove);
+  box.append(row);
+ });
+
+ document.getElementById("cartTotal").textContent="Total: ₹"+total;
+}
+
+function register(){
+ let name=document.getElementById("regName").value.trim();
+ let email=document.getElementById("regEmail").value.trim().toLowerCase();
+ let pass=document.getElementById("regPassword").value;
+
+ if(!name||!email||pass.length<6){
+  alert("Enter all details. Password must be at least 6 characters.");
+  return;
+ }
+ if(users.some(u=>u.email===email)){
+  alert("Email already registered");
+  return;
+ }
+ users.push({name,email,pass});
+ save();
+ alert("Account created. Please login.");
+}
+
+function customerLogin(){
+ let email=document.getElementById("loginEmail").value.trim().toLowerCase();
+ let pass=document.getElementById("loginPassword").value;
+ let user=users.find(u=>u.email===email&&u.pass===pass);
+
+ if(!user){alert("Incorrect email or password");return;}
+
+ currentUser=email;
+ localStorage.setItem("bv_currentUser",email);
+ updateAccount();
+ alert("Welcome "+user.name);
+}
+
+function updateAccount(){
+ let user=users.find(u=>u.email===currentUser);
+ document.getElementById("customerLogin").classList.toggle("hidden",!!user);
+ document.getElementById("customerInfo").classList.toggle("hidden",!user);
+ if(user)document.getElementById("welcome").textContent="Welcome "+user.name;
+}
+
+function logout(){
+ currentUser="";
+ isAdmin=false;
+ localStorage.removeItem("bv_currentUser");
+ show("shop");
+ updateAccount();
+ alert("Logged out");
+}
+
+function addProduct(){
+ let name=document.getElementById("pName").value.trim();
+ let price=Number(document.getElementById("pPrice").value);
+ let image=document.getElementById("pImage").value.trim();
+ let description=document.getElementById("pDescription").value.trim();
+
+ if(!name||!image||!Number.isFinite(price)||price<=0){
+  alert("Enter valid product details");
+  return;
+ }
+ if(!/^https?:\/\//i.test(image)){
+  alert("Please enter a valid image URL");
+  return;
+ }
+
+ products.push({id:Date.now(),name,price,image,description});
+ save();
+ renderAdmin();
+ renderProducts();
+ alert("Product added successfully");
+ document.getElementById("pName").value="";
+ document.getElementById("pPrice").value="";
+ document.getElementById("pImage").value="";
+ document.getElementById("pDescription").value="";
+}
+
+function deleteProduct(id){
+ if(!confirm("Delete this product?"))return;
+ products=products.filter(p=>p.id!==id);
+ save();renderAdmin();renderProducts();
+}
+
+function editProduct(id){
+ let p=products.find(x=>x.id===id);
+ if(!p)return;
+ let name=prompt("Product name",p.name);
+ if(name===null)return;
+ let price=prompt("Product price",p.price);
+ if(price===null)return;
+ let image=prompt("Image URL",p.image);
+ if(image===null)return;
+
+ if(!name.trim()||!Number.isFinite(Number(price))||Number(price)<=0||!/^https?:\/\//i.test(image)){
+  alert("Invalid details");
+  return;
+ }
+ p.name=name.trim();
+ p.price=Number(price);
+ p.image=image.trim();
+ save();renderAdmin();renderProducts();
+}
+
+function placeOrder(){
+ if(!currentUser){
+  alert("Please create an account and login first");
+  show("account");return;
+ }
+ if(!cart.length){alert("Your cart is empty");return;}
+
+ let name=document.getElementById("buyerName").value.trim();
+ let phone=document.getElementById("buyerPhone").value.trim();
+ let address=document.getElementById("buyerAddress").value.trim();
+
+ if(!name||!/^[0-9+\-\s]{10,15}$/.test(phone)||!address){
+  alert("Please enter a valid name, phone and address");
+  return;
+ }
+
+ let items=cart.map(item=>{
+  let p=products.find(x=>x.id===item.id);
+  return p?{name:p.name,price:p.price,qty:item.qty}:null;
+ }).filter(Boolean);
+
+ if(!items.length){alert("Products no longer available");return;}
+
+ let total=items.reduce((s,x)=>s+x.price*x.qty,0);
+
+ orders.push({
+  id:"BV"+Date.now(),
+  customer:currentUser,
+  name,phone,address,
+  items,total,
+  payment:"Cash on Delivery",
+  status:"Pending",
+  date:new Date().toLocaleString()
+ });
+
+ cart=[];
+ save();
+ updateCount();
+ alert("Order placed successfully!");
+ show("myOrders");
+}
+
+function renderCustomerOrders(){
+ let box=document.getElementById("customerOrders");
+ box.innerHTML="";
+ orders.filter(o=>o.customer===currentUser).forEach(o=>{
+  let div=element("div");
+  div.className="panel";
+  div.append(element("h3","Order "+o.id));
+  div.append(element("p","Total: ₹"+o.total));
+  div.append(element("p","Status: "+o.status));
+  div.append(element("p","Date: "+o.date));
+  box.append(div);
+ });
+ if(!box.children.length)box.textContent="No orders yet.";
+}
+
+function adminLogin(){
+ let u=document.getElementById("adminUsername").value;
+ let p=document.getElementById("adminPassword").value;
+
+ if(u===ADMIN_USER&&p===ADMIN_PASS){
+  isAdmin=true;
+  show("dashboard");
+  alert("Admin login successful");
+ }else{
+  alert("Wrong admin username or password");
+ }
+}
+
+function renderAdmin(){
+ document.getElementById("totalProducts").textContent=products.length;
+ document.getElementById("totalOrders").textContent=orders.length;
+
+ let manager=document.getElementById("manageProducts");
+ manager.innerHTML="";
+ products.forEach(p=>{
+  let row=element("div");
+  row.className="panel";
+  row.append(element("b",p.name+" - ₹"+p.price));
+  let edit=element("button","Edit");
+  edit.onclick=()=>editProduct(p.id);
+  let del=element("button","Delete");
+  del.onclick=()=>deleteProduct(p.id);
+  row.append(edit,del);
+  manager.append(row);
+ });
+
+ let list=document.getElementById("adminOrders");
+ list.innerHTML="";
+
+ orders.forEach(o=>{
+  let div=element("div");
+  div.className="panel";
+  div.append(element("h3","Order "+o.id));
+  div.append(element("p","Customer: "+o.name));
+  div.append(element("p","Email: "+o.customer));
+  div.append(element("p","Phone: "+o.phone));
+  div.append(element("p","Address: "+o.address));
+  div.append(element("p","Total: ₹"+o.total));
+  div.append(element("p","Payment: "+o.payment));
+  div.append(element("p","Products: "+o.items.map(i=>i.name+" x "+i.qty).join(", ")));
+
+  let status=document.createElement("select");
+  ["Pending","Confirmed","Shipped","Delivered","Cancelled"].forEach(s=>{
+   let op=element("option",s);
+   op.value=s;
+   status.append(op);
+  });
+  status.value=o.status;
+  status.onchange=()=>{
+   o.status=status.value;save();
+  };
+  div.append(element("p","Order Status:"),status);
+  list.append(div);
+ });
+}
+
+// START WEBSITE
+renderProducts();
+updateCount();
+updateAccount();
+show("shop");
+
+</script>
+</body>
+</html>
